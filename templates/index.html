@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interview Transcriber & Analyzer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+    .subtitle { color: #64748b; font-size: 0.9rem; margin-bottom: 28px; }
+    .card {
+      background: #1e2330;
+      border: 1px solid #2d3448;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1rem; font-weight: 600; color: #94a3b8; margin-bottom: 16px; letter-spacing: 0.05em; text-transform: uppercase; }
+    label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px; }
+    select, input[type="text"], textarea {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #2d3448;
+      border-radius: 8px;
+      color: #e2e8f0;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    select:focus, input:focus, textarea:focus { border-color: #6366f1; }
+    textarea { resize: vertical; font-family: inherit; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .drop-zone {
+      border: 2px dashed #2d3448;
+      border-radius: 10px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.dragover { border-color: #6366f1; background: #1a1f2e; }
+    .drop-zone input[type="file"] { display: none; }
+    .drop-zone .icon { font-size: 2.2rem; margin-bottom: 10px; }
+    .drop-zone .hint { color: #64748b; font-size: 0.85rem; margin-top: 6px; }
+    .filename { color: #6366f1; font-weight: 600; margin-top: 8px; word-break: break-all; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 22px;
+      border-radius: 8px; border: none; cursor: pointer;
+      font-size: 0.9rem; font-weight: 600; transition: opacity 0.2s;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: #6366f1; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #4f46e5; }
+    .btn-secondary { background: #2d3448; color: #e2e8f0; }
+    .btn-secondary:hover:not(:disabled) { background: #374151; }
+    .btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+    .cache-notice {
+      display: none;
+      background: #1e3a2e;
+      border: 1px solid #166534;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.85rem;
+      color: #86efac;
+      margin-top: 12px;
+    }
+    .phase-bar {
+      display: none;
+      background: #0f1117;
+      border: 1px solid #2d3448;
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+    .phase-label { font-size: 0.85rem; color: #94a3b8; margin-bottom: 10px; }
+    .progress { height: 6px; background: #2d3448; border-radius: 3px; overflow: hidden; }
+    .progress-bar { height: 100%; background: #6366f1; border-radius: 3px; transition: width 0.4s; }
+    .output-area { display: none; }
+    .output-section { margin-bottom: 20px; }
+    .output-section h2 { font-size: 1rem; font-weight: 600; color: #94a3b8; margin-bottom: 12px; letter-spacing: 0.05em; text-transform: uppercase; }
+    #transcript-box, #analysis-box {
+      background: #0f1117;
+      border: 1px solid #2d3448;
+      border-radius: 10px;
+      padding: 20px;
+      font-size: 0.88rem;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      max-height: 400px;
+      overflow-y: auto;
+      color: #cbd5e1;
+    }
+    #analysis-box { white-space: normal; }
+    #analysis-box h1, #analysis-box h2, #analysis-box h3 { color: #f1f5f9; margin: 16px 0 8px; }
+    #analysis-box table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    #analysis-box th, #analysis-box td { border: 1px solid #2d3448; padding: 8px 12px; text-align: left; font-size: 0.85rem; }
+    #analysis-box th { background: #1e2330; color: #94a3b8; }
+    #analysis-box ul, #analysis-box ol { padding-left: 20px; margin: 8px 0; }
+    #analysis-box strong { color: #f1f5f9; }
+    #analysis-box code { background: #1e2330; padding: 2px 6px; border-radius: 4px; font-size: 0.82rem; }
+    #analysis-box hr { border: none; border-top: 1px solid #2d3448; margin: 16px 0; }
+    .timing { color: #64748b; font-size: 0.78rem; margin-top: 6px; }
+    .error-box {
+      display: none;
+      background: #2d1515;
+      border: 1px solid #7f1d1d;
+      border-radius: 8px;
+      padding: 14px 18px;
+      color: #fca5a5;
+      font-size: 0.88rem;
+      margin-bottom: 16px;
+    }
+    .saved-info {
+      display: none;
+      background: #1e2d1e;
+      border: 1px solid #166534;
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: #86efac;
+      font-size: 0.82rem;
+      margin-bottom: 12px;
+    }
+    .copy-btn {
+      float: right;
+      background: #2d3448;
+      border: none;
+      border-radius: 6px;
+      color: #94a3b8;
+      padding: 4px 12px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      margin-top: -2px;
+    }
+    .copy-btn:hover { background: #374151; color: #e2e8f0; }
+    .tag { display: inline-block; background: #1e2330; border: 1px solid #374151; border-radius: 20px; padding: 2px 10px; font-size: 0.75rem; color: #64748b; margin-left: 8px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <h1>Interview Transcriber & Analyzer</h1>
+  <p class="subtitle">Transcribe audio with Whisper · Analyze with a local Ollama model</p>
+
+  <div class="error-box" id="error-box"></div>
+
+  <!-- Config -->
+  <div class="card">
+    <h2>Configuration</h2>
+    <div class="row">
+      <div>
+        <label for="whisper-model">Whisper Model</label>
+        <select id="whisper-model">
+          <option value="tiny">tiny</option>
+          <option value="base" selected>base</option>
+          <option value="small">small</option>
+          <option value="medium">medium</option>
+          <option value="large-v2">large-v2</option>
+          <option value="large-v3">large-v3</option>
+        </select>
+      </div>
+      <div>
+        <label for="ollama-model">Ollama Model <span id="models-loading" class="tag">loading…</span></label>
+        <select id="ollama-model">
+          <option value="">— loading —</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Evaluation -->
+  <div class="card">
+    <h2>Custom Evaluation Criteria <span class="tag">optional</span></h2>
+    <label for="eval-content">Paste your evaluation rubric / scoring criteria here (leave blank to use the default Guidewire technical evaluation)</label>
+    <textarea id="eval-content" rows="4" placeholder="e.g. Score each answer on a 1–5 scale across: Technical Accuracy, Communication, Depth…"></textarea>
+  </div>
+
+  <!-- Upload -->
+  <div class="card">
+    <h2>Audio / Video File</h2>
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <input type="file" id="file-input" accept="audio/*,video/*">
+      <div class="icon">🎙️</div>
+      <div>Drop a file here or <strong>click to browse</strong></div>
+      <div class="hint">Supports .mp3 .mp4 .m4a .wav .ogg .mov .webm</div>
+      <div class="filename" id="filename-display"></div>
+    </div>
+    <div class="cache-notice" id="cache-notice"></div>
+    <div class="btn-row" style="margin-top:16px;">
+      <button class="btn btn-primary" id="transcribe-btn" disabled>▶ Transcribe & Analyze</button>
+      <button class="btn btn-secondary" id="skip-btn" disabled>⚡ Use Cached Transcript</button>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="phase-bar" id="phase-bar">
+    <div class="phase-label" id="phase-label">Starting…</div>
+    <div class="progress"><div class="progress-bar" id="progress-bar" style="width:5%"></div></div>
+  </div>
+
+  <!-- Output -->
+  <div class="output-area" id="output-area">
+    <div class="saved-info" id="saved-info"></div>
+
+    <div class="output-section" id="transcript-section">
+      <h2>Transcript <button class="copy-btn" onclick="copyText('transcript-box')">Copy</button></h2>
+      <div id="transcript-box"></div>
+      <div class="timing" id="transcribe-timing"></div>
+    </div>
+
+    <div class="output-section">
+      <h2>Analysis <button class="copy-btn" onclick="copyText('analysis-box')">Copy</button></h2>
+      <div id="analysis-box"></div>
+      <div class="timing" id="analyze-timing"></div>
+    </div>
+  </div>
+
+  <script>
+    // ── Ollama model list ──────────────────────────────────────────────────────
+    fetch("/api/ollama-models")
+      .then(r => r.json())
+      .then(data => {
+        const sel = document.getElementById("ollama-model");
+        const tag = document.getElementById("models-loading");
+        tag.style.display = "none";
+        sel.innerHTML = "";
+        if (data.models && data.models.length) {
+          data.models.forEach(m => {
+            const opt = document.createElement("option");
+            opt.value = m; opt.textContent = m;
+            sel.appendChild(opt);
+          });
+        } else {
+          const opt = document.createElement("option");
+          opt.value = "mistral"; opt.textContent = "mistral (default)";
+          sel.appendChild(opt);
+        }
+      })
+      .catch(() => {
+        document.getElementById("models-loading").textContent = "offline";
+      });
+
+    // ── Drop zone ─────────────────────────────────────────────────────────────
+    const dropZone   = document.getElementById("drop-zone");
+    const fileInput  = document.getElementById("file-input");
+    const filenameEl = document.getElementById("filename-display");
+    const transcribeBtn = document.getElementById("transcribe-btn");
+    const skipBtn    = document.getElementById("skip-btn");
+    const cacheNotice = document.getElementById("cache-notice");
+
+    let selectedFile = null;
+
+    dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files[0]) selectFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => { if (fileInput.files[0]) selectFile(fileInput.files[0]); });
+
+    function selectFile(file) {
+      selectedFile = file;
+      filenameEl.textContent = file.name;
+      transcribeBtn.disabled = false;
+      cacheNotice.style.display = "none";
+      skipBtn.disabled = true;
+
+      fetch(`/api/check-transcript?filename=${encodeURIComponent(file.name)}`)
+        .then(r => r.json())
+        .then(data => {
+          if (data.exists) {
+            cacheNotice.style.display = "block";
+            cacheNotice.textContent = `✓ Saved transcript found: ${data.file} — you can skip re-transcription.`;
+            skipBtn.disabled = false;
+          }
+        });
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    function showError(msg) {
+      const box = document.getElementById("error-box");
+      box.textContent = "Error: " + msg;
+      box.style.display = "block";
+    }
+    function hideError() { document.getElementById("error-box").style.display = "none"; }
+
+    function setPhase(label, pct) {
+      document.getElementById("phase-bar").style.display = "block";
+      document.getElementById("phase-label").textContent = label;
+      document.getElementById("progress-bar").style.width = pct + "%";
+    }
+
+    function copyText(id) {
+      const el = document.getElementById(id);
+      navigator.clipboard.writeText(el.innerText || el.textContent);
+    }
+
+    // Minimal markdown → HTML (bold, italic, headers, lists, tables, hr, code)
+    function md2html(text) {
+      const lines = text.split("\n");
+      let html = "", inTable = false, inUl = false, inOl = false;
+
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+
+        if (line.startsWith("---") || line.startsWith("___") || line.startsWith("***")) {
+          if (inUl) { html += "</ul>"; inUl = false; }
+          if (inOl) { html += "</ol>"; inOl = false; }
+          if (inTable) { html += "</table>"; inTable = false; }
+          html += "<hr>"; continue;
+        }
+        if (line.startsWith("|")) {
+          if (!inTable) { html += '<table>'; inTable = true; }
+          const cells = line.split("|").filter((_, i, a) => i > 0 && i < a.length - 1);
+          const isSep = cells.every(c => /^[\s:-]+$/.test(c));
+          if (isSep) continue;
+          const tag = (i === 0 || (inTable && lines[i-1] && lines[i-1].startsWith("|") && !lines[i-2]?.startsWith("|"))) ? "th" : "td";
+          html += "<tr>" + cells.map(c => `<${tag}>${inline(c.trim())}</${tag}>`).join("") + "</tr>";
+          continue;
+        }
+        if (inTable) { html += "</table>"; inTable = false; }
+
+        if (/^#{1} /.test(line))  { html += `<h1>${inline(line.slice(2))}</h1>`; continue; }
+        if (/^#{2} /.test(line))  { html += `<h2>${inline(line.slice(3))}</h2>`; continue; }
+        if (/^#{3} /.test(line))  { html += `<h3>${inline(line.slice(4))}</h3>`; continue; }
+        if (/^#{4} /.test(line))  { html += `<h4>${inline(line.slice(5))}</h4>`; continue; }
+
+        if (/^[-*] /.test(line)) {
+          if (inOl) { html += "</ol>"; inOl = false; }
+          if (!inUl) { html += "<ul>"; inUl = true; }
+          html += `<li>${inline(line.slice(2))}</li>`; continue;
+        }
+        if (/^\d+\. /.test(line)) {
+          if (inUl) { html += "</ul>"; inUl = false; }
+          if (!inOl) { html += "<ol>"; inOl = true; }
+          html += `<li>${inline(line.replace(/^\d+\. /, ""))}</li>`; continue;
+        }
+        if (inUl) { html += "</ul>"; inUl = false; }
+        if (inOl) { html += "</ol>"; inOl = false; }
+
+        if (line.trim() === "") { html += "<br>"; continue; }
+        html += `<p>${inline(line)}</p>`;
+      }
+      if (inUl) html += "</ul>";
+      if (inOl) html += "</ol>";
+      if (inTable) html += "</table>";
+      return html;
+    }
+
+    function inline(t) {
+      return t
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>")
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.+?)\*/g, "<em>$1</em>")
+        .replace(/__(.+?)__/g, "<strong>$1</strong>")
+        .replace(/_(.+?)_/g, "<em>$1</em>");
+    }
+
+    // ── Start job ─────────────────────────────────────────────────────────────
+    async function startJob(skipTranscript) {
+      hideError();
+      document.getElementById("output-area").style.display = "none";
+      document.getElementById("transcript-box").textContent = "";
+      document.getElementById("analysis-box").innerHTML = "";
+      document.getElementById("saved-info").style.display = "none";
+      document.getElementById("transcribe-timing").textContent = "";
+      document.getElementById("analyze-timing").textContent = "";
+      transcribeBtn.disabled = true;
+      skipBtn.disabled = true;
+
+      const whisperModel = document.getElementById("whisper-model").value;
+      const ollamaModel  = document.getElementById("ollama-model").value;
+      const evalContent  = document.getElementById("eval-content").value;
+
+      let jobId;
+
+      if (skipTranscript) {
+        setPhase("Looking up cached transcript…", 10);
+        const fd = new FormData();
+        fd.append("filename", selectedFile.name);
+        fd.append("ollama_model", ollamaModel);
+        fd.append("evaluation_content", evalContent);
+        const res = await fetch("/api/skip-upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (data.error) { showError(data.error); transcribeBtn.disabled = false; return; }
+        jobId = data.job_id;
+      } else {
+        setPhase("Uploading file…", 5);
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+        fd.append("whisper_model", whisperModel);
+        fd.append("ollama_model", ollamaModel);
+        fd.append("evaluation_content", evalContent);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (data.error) { showError(data.error); transcribeBtn.disabled = false; return; }
+        jobId = data.job_id;
+      }
+
+      // ── SSE stream ─────────────────────────────────────────────────────────
+      const es = new EventSource(`/api/process/${jobId}`);
+      const transcriptBox = document.getElementById("transcript-box");
+      const analysisBox   = document.getElementById("analysis-box");
+      let analysisAccum = "";
+
+      es.onmessage = (event) => {
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+
+        if (msg.type === "phase") {
+          const pct = msg.phase === "transcribing" ? 20 : 60;
+          setPhase(msg.message, pct);
+        }
+        if (msg.type === "transcript_cached") {
+          document.getElementById("output-area").style.display = "block";
+          document.getElementById("transcript-section").style.display = "block";
+          transcriptBox.textContent = msg.text;
+          setPhase("Transcript loaded from cache — analyzing…", 55);
+        }
+        if (msg.type === "transcript_chunk") {
+          document.getElementById("output-area").style.display = "block";
+          document.getElementById("transcript-section").style.display = "block";
+          transcriptBox.textContent += msg.text;
+          transcriptBox.scrollTop = transcriptBox.scrollHeight;
+          setPhase("Transcribing…", 40);
+        }
+        if (msg.type === "transcript_done") {
+          setPhase("Transcription complete — starting analysis…", 55);
+        }
+        if (msg.type === "phase_time" && msg.phase === "transcribe") {
+          if (msg.elapsed > 0)
+            document.getElementById("transcribe-timing").textContent = `Transcription took ${msg.elapsed}s`;
+        }
+        if (msg.type === "analysis_chunk") {
+          document.getElementById("output-area").style.display = "block";
+          analysisAccum += msg.text;
+          analysisBox.innerHTML = md2html(analysisAccum);
+          analysisBox.scrollTop = analysisBox.scrollHeight;
+          const pct = Math.min(95, 60 + Math.floor(analysisAccum.length / 80));
+          setPhase("Analyzing…", pct);
+        }
+        if (msg.type === "phase_time" && msg.phase === "analyze") {
+          document.getElementById("analyze-timing").textContent = `Analysis took ${msg.elapsed}s`;
+        }
+        if (msg.type === "saved") {
+          const si = document.getElementById("saved-info");
+          si.style.display = "block";
+          si.textContent = `✓ Transcript saved: ${msg.path}`;
+        }
+        if (msg.type === "report") {
+          const si = document.getElementById("saved-info");
+          si.textContent += `\n✓ Report saved: ${msg.path}`;
+        }
+        if (msg.type === "error") {
+          showError(msg.message);
+          es.close();
+          setPhase("Error — see above", 0);
+          transcribeBtn.disabled = false;
+          if (!skipTranscript) skipBtn.disabled = !selectedFile;
+        }
+        if (msg.type === "done") {
+          es.close();
+          setPhase("Done ✓", 100);
+          transcribeBtn.disabled = false;
+          skipBtn.disabled = false;
+        }
+      };
+
+      es.onerror = () => {
+        showError("Connection to server lost. Is the Flask app running?");
+        es.close();
+        transcribeBtn.disabled = false;
+      };
+    }
+
+    transcribeBtn.addEventListener("click", () => { if (selectedFile) startJob(false); });
+    skipBtn.addEventListener("click",       () => { if (selectedFile) startJob(true);  });
+  </script>
+</body>
+</html>
